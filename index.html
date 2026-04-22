@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Multiplayer Bingo</title>
+<script src="/socket.io/socket.io.js"></script>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial;
+    background: #0f172a;
+    color: white;
+}
+
+.page {
+    display: none;
+    padding: 20px;
+    text-align: center;
+}
+
+.active {
+    display: block;
+}
+
+/* Lobby */
+.card-grid {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 5px;
+    margin-top: 20px;
+}
+
+.card {
+    background: #1e293b;
+    padding: 10px;
+    cursor: pointer;
+    border-radius: 5px;
+}
+
+.card:hover {
+    background: #334155;
+}
+
+/* Game board */
+.board {
+    display: grid;
+    grid-template-columns: repeat(5, 60px);
+    gap: 5px;
+    justify-content: center;
+    margin-top: 20px;
+}
+
+.cell {
+    width: 60px;
+    height: 60px;
+    background: #1e293b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.marked {
+    background: green;
+}
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px;
+    background: #111827;
+}
+</style>
+</head>
+
+<body>
+
+<div class="topbar">
+    <div id="userInfo">User: -</div>
+    <div id="balance">Balance: 0</div>
+</div>
+
+<!-- ================= LOBBY PAGE ================= -->
+<div id="lobbyPage" class="page active">
+    <h1>🟢 Lobby</h1>
+    <p id="countdown">Waiting...</p>
+
+    <button onclick="deposit()">Deposit</button>
+    <button onclick="withdraw()">Withdraw</button>
+
+    <h3>Select Card</h3>
+    <div id="cards" class="card-grid"></div>
+
+    <p id="playersCount"></p>
+</div>
+
+<!-- ================= GAME PAGE ================= -->
+<div id="gamePage" class="page">
+    <h1>🔴 Game Running</h1>
+
+    <h2 id="currentNumber">Waiting for number...</h2>
+
+    <div id="board" class="board"></div>
+</div>
+
+<script>
+const socket = io();
+
+let username = "";
+let selectedCard = null;
+let board = [];
+
+/* =======================
+   LOGIN (simple)
+======================= */
+username = prompt("Enter username");
+socket.emit("auth", { username });
+
+document.getElementById("userInfo").innerText = "User: " + username;
+
+/* =======================
+   PAGE SWITCH
+======================= */
+function showPage(page) {
+    document.getElementById("lobbyPage").classList.remove("active");
+    document.getElementById("gamePage").classList.remove("active");
+
+    document.getElementById(page).classList.add("active");
+}
+
+/* =======================
+   LOBBY CARDS
+======================= */
+for (let i = 1; i <= 100; i++) {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerText = "Card " + i;
+
+    div.onclick = () => {
+        selectedCard = i;
+        socket.emit("joinLobby", { name: username, card: i });
+    };
+
+    document.getElementById("cards").appendChild(div);
+}
+
+/* =======================
+   BOARD
+======================= */
+function createBoard() {
+    const b = document.getElementById("board");
+    b.innerHTML = "";
+
+    board = [];
+
+    for (let i = 1; i <= 25; i++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.innerText = i;
+
+        cell.onclick = () => {
+            socket.emit("mark", {
+                cellIndex: i - 1,
+                number: parseInt(cell.innerText)
+            });
+        };
+
+        b.appendChild(cell);
+        board.push(cell);
+    }
+}
+
+/* =======================
+   SOCKET EVENTS
+======================= */
+socket.on("cardAssigned", (data) => {
+
+    const board = document.getElementById("board");
+    board.innerHTML = "";
+
+    const card = data.card;
+
+    for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+
+            const cell = document.createElement("div");
+            cell.className = "cell";
+
+            cell.innerText = card[r][c];
+
+            cell.onclick = () => {
+                socket.emit("mark", {
+                    row: r,
+                    col: c,
+                    number: card[r][c]
+                });
+            };
+
+            board.appendChild(cell);
+        }
+    }
+});
+/* BALANCE */
+socket.on("balanceUpdate", (bal) => {
+    document.getElementById("balance").innerText = "Balance: " + bal;
+});
+
+/* COUNTDOWN */
+socket.on("countdown", (t) => {
+    document.getElementById("countdown").innerText = "Game starts in: " + t;
+});
+
+/* SWITCH PAGE */
+socket.on("switchPage", (page) => {
+    if (page === "game") {
+        showPage("gamePage");
+        createBoard();
+    }
+
+    if (page === "lobby") {
+        showPage("lobbyPage");
+    }
+});
+
+/* NEW NUMBER */
+socket.on("newNumber", (num) => {
+    document.getElementById("currentNumber").innerText = "Number: " + num;
+});
+
+/* MARK CONFIRM */
+socket.on("markConfirmed", (cellIndex) => {
+    board[cellIndex].classList.add("marked");
+});
+
+/* WINNER */
+socket.on("gameWinner", (data) => {
+    alert("🏆 Winner: " + data.name + " + " + data.reward);
+});
+
+/* ERROR */
+socket.on("error", (msg) => {
+    alert(msg);
+});
+
+/* =======================
+   DEPOSIT / WITHDRAW (dummy UI)
+======================= */
+function deposit() {
+    alert("Deposit request sent (connect backend API)");
+}
+
+function withdraw() {
+    alert("Withdraw request sent (connect backend API)");
+}
+</script>
+
+</body>
+</html>
